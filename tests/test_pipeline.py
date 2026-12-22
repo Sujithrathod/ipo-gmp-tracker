@@ -437,3 +437,22 @@ def test_new_layout_scrapes_each_ipo_page_once(env):
     assert (ipo.status, ipo.category, ipo.lot_size, ipo.price_band_max, ipo.listing_date) == (
         "upcoming", "mainboard", 55, 272, date(2026, 11, 26))
     assert [(d.day, g) for d, g in gmps] == [(12, -3), (13, 45), (14, 28)]
+
+
+def test_run_fails_when_no_source_publishes_any_gmp(env):
+    """Pages still load, but none carries a GMP figure: that must not look like a good run."""
+    engine, _, tmp_path = env
+    cal_url, page = "https://ipowatch.in/upcoming-ipo-list/", "https://ipowatch.in/tavrik-logistics-ipo-details/"
+    empty = tmp_path / "empty.html"
+    empty.write_text("<html><body><h1>Home</h1></body></html>", encoding="utf-8")
+    details = tmp_path / "tavrik.html"
+    details.write_text("""<h2>IPO Details</h2><table>
+      <tr><td>IPO Date</td><td>19 Nov 2026 to 23 Nov 2026</td></tr>
+      <tr><td>Price Band</td><td>₹232.00 - ₹245.00</td></tr></table>""", encoding="utf-8")
+    files = {LISTING: empty, cal_url: FIX / "ipowatch_v2_calendar.html", page: details}
+    code = scraper.run(
+        PoliteFetcher(FileFetcher(files), delay_range=(0, 0), retries=0), engine=engine, output_dir=tmp_path / "out",
+        failures_log=tmp_path / "failures.log", today=date(2026, 11, 14), listing_urls=[LISTING],
+        calendar_urls=[cal_url], backup_urls=[], broker_urls=[], only="tavrik-logistics",
+    )
+    assert code == 1

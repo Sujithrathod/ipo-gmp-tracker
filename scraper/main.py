@@ -453,6 +453,7 @@ def run(
     now = db.utcnow()
     entries = discover(fetcher, listing_urls, calendar_urls, today)
     backup = load_backup(fetcher, backup_urls, today)
+    on_gmp_list = any(not e.from_calendar for e in entries)  # before --only/--limit narrow the run
     if not entries and not backup:
         loud_warning("No IPOs discovered on ipowatch or the backup source; nothing scraped")
         return 2
@@ -535,6 +536,12 @@ def run(
     # Fail the run (red in GitHub Actions) on systemic problems, not one odd page.
     # ipowatch failing everywhere is still a failure even if the backup kept data flowing.
     if not entries and backup:
+        return 1
+    # ipowatch's GMP list is empty and the backup shows no GMP figure either: the
+    # calendar may still list IPOs, but nothing useful was saved (Dec 2026: both
+    # sources stopped publishing GMP). That must not look like a good run.
+    if not on_gmp_list and not any(ig.gmp is not None for ig in backup):
+        loud_warning("No GMP published on ipowatch or the backup source this run; nothing useful was saved")
         return 1
     if entries and structure_failures >= max(1, len(entries) // 2):
         return 1
